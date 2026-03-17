@@ -1,0 +1,335 @@
+// Finix Plymouth Theme - Logo Morphing and Text Animation
+// 50 FPS animation system with smooth interpolation
+
+// ===== SCREEN SETUP =====
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+screen_center_x = screen_width / 2;
+screen_center_y = screen_height / 2;
+
+// ===== HELPER FUNCTIONS =====
+
+fun ease_in_out(t) {
+    if (t < 0.5)
+        return 2 * t * t;
+    else
+        return 1 - 2 * (1 - t) * (1 - t);
+}
+
+fun clamp01(value) {
+    if (value < 0) return 0;
+    if (value > 1) return 1;
+    return value;
+}
+
+// ===== SCALING =====
+// Logo: 10% of screen height, square
+logo_size = screen_height / 10;
+
+// Characters: 50% of logo height
+scale_factor = logo_size / 168;  // native 84px tall, scale to half logo (84 * 2 = 168)
+
+// Scaled character widths (native widths: f=40, a=54, s=49, t=42, i=34, n=56, x=52, space=20)
+char_f_w = 40 * scale_factor;
+char_a_w = 54 * scale_factor;
+char_s_w = 49 * scale_factor;
+char_t_w = 42 * scale_factor;
+char_i_w = 34 * scale_factor;
+char_n_w = 56 * scale_factor;
+char_x_w = 52 * scale_factor;
+space_w  = 20 * scale_factor;
+char_height = 84 * scale_factor;
+
+// Gap between logo and text
+logo_text_gap = logo_size * 4 / 10;
+
+// ===== LOGO SETUP =====
+nix_logo_image = Image("nix-logo.png").Scale(logo_size, logo_size);
+finix_logo_image = Image("finix-logo.png").Scale(logo_size, logo_size);
+
+// ===== CHARACTER IMAGE SCALING =====
+char_f_image = Image("char-f.png").Scale(char_f_w, char_height);
+char_a_image = Image("char-a.png").Scale(char_a_w, char_height);
+char_s_image = Image("char-s.png").Scale(char_s_w, char_height);
+char_t_image = Image("char-t.png").Scale(char_t_w, char_height);
+char_i_image = Image("char-i.png").Scale(char_i_w, char_height);
+char_n_image = Image("char-n.png").Scale(char_n_w, char_height);
+char_x_image = Image("char-x.png").Scale(char_x_w, char_height);
+char_space_image = Image("char-space.png").Scale(space_w, char_height);
+
+// ===== LAYOUT CALCULATION =====
+total_text_width = char_f_w + char_a_w + char_s_w + char_t_w + space_w
+                 + char_i_w + char_n_w + char_i_w + char_t_w + space_w
+                 + char_n_w + char_i_w + char_x_w;
+
+combined_width = logo_size + logo_text_gap + total_text_width;
+logo_x = screen_center_x - combined_width / 2;
+logo_y = screen_center_y - logo_size / 2;
+
+start_x = logo_x + logo_size + logo_text_gap;
+text_base_y = screen_center_y - char_height / 2;
+
+// Per-character widths array
+char_widths = [];
+char_widths[0]  = char_f_w;
+char_widths[1]  = char_a_w;
+char_widths[2]  = char_s_w;
+char_widths[3]  = char_t_w;
+char_widths[4]  = space_w;
+char_widths[5]  = char_i_w;
+char_widths[6]  = char_n_w;
+char_widths[7]  = char_i_w;
+char_widths[8]  = char_t_w;
+char_widths[9]  = space_w;
+char_widths[10] = char_n_w;
+char_widths[11] = char_i_w;
+char_widths[12] = char_x_w;
+
+// ===== CREATE SPRITES =====
+nix_logo = Sprite(nix_logo_image);
+nix_logo.SetPosition(logo_x, logo_y, 10);
+nix_logo.SetOpacity(1.0);
+
+finix_logo = Sprite(finix_logo_image);
+finix_logo.SetPosition(logo_x, logo_y, 11);
+finix_logo.SetOpacity(0.0);
+
+sprite_f1 = Sprite(char_f_image);
+sprite_a = Sprite(char_a_image);
+sprite_s = Sprite(char_s_image);
+sprite_t = Sprite(char_t_image);
+sprite_space1 = Sprite(char_space_image);
+sprite_i1 = Sprite(char_i_image);
+sprite_n1 = Sprite(char_n_image);
+sprite_i2 = Sprite(char_i_image);
+sprite_t2 = Sprite(char_t_image);
+sprite_space2 = Sprite(char_space_image);
+sprite_n2 = Sprite(char_n_image);
+sprite_i3 = Sprite(char_i_image);
+sprite_x1 = Sprite(char_x_image);
+
+text_sprites = [];
+text_sprites[0] = sprite_f1;
+text_sprites[1] = sprite_a;
+text_sprites[2] = sprite_s;
+text_sprites[3] = sprite_t;
+text_sprites[4] = sprite_space1;
+text_sprites[5] = sprite_i1;
+text_sprites[6] = sprite_n1;
+text_sprites[7] = sprite_i2;
+text_sprites[8] = sprite_t2;
+text_sprites[9] = sprite_space2;
+text_sprites[10] = sprite_n2;
+text_sprites[11] = sprite_i3;
+text_sprites[12] = sprite_x1;
+
+for (i = 0; i < 13; i++) {
+    text_sprites[i].SetOpacity(0.0);
+    text_sprites[i].SetPosition(0, text_base_y, 20 + i);
+}
+
+// ===== ANIMATION STATE =====
+// Use real time via boot progress callback instead of frame counting
+real_time = 0.0;
+logo_morph_start = 4.0;
+logo_morph_duration = 1.5;
+text_appear_time = 0.5;
+text_transform_start = 2.0;
+phase = 0;
+
+// ===== POSITION UPDATE FUNCTION =====
+fun update_text_positions(phase_id, progress) {
+    if (phase_id == 0) {
+        x_pos = start_x;
+        for (idx = 0; idx < 13; idx++) {
+            text_sprites[idx].SetX(x_pos);
+            text_sprites[idx].SetOpacity(1.0);
+            x_pos += char_widths[idx];
+        }
+    }
+    else if (phase_id == 1) {
+        opacity_ast = 1.0 - progress;
+        text_sprites[1].SetOpacity(opacity_ast);
+        text_sprites[2].SetOpacity(opacity_ast);
+        text_sprites[3].SetOpacity(opacity_ast);
+    }
+    else if (phase_id == 2) {
+        orig_offset = char_f_w + char_a_w + char_s_w + char_t_w + space_w;
+        target_offset = char_f_w;
+        smooth = ease_in_out(progress);
+        current_offset = orig_offset - (orig_offset - target_offset) * smooth;
+        x_pos = start_x + current_offset;
+        for (idx = 5; idx < 13; idx++) {
+            text_sprites[idx].SetX(x_pos);
+            x_pos += char_widths[idx];
+        }
+    }
+    else if (phase_id == 3) {
+        opacity_nit = 1.0 - progress;
+        text_sprites[6].SetOpacity(opacity_nit);
+        text_sprites[7].SetOpacity(opacity_nit);
+        text_sprites[8].SetOpacity(opacity_nit);
+    }
+    else if (phase_id == 4) {
+        fi_width = char_f_w + char_i_w;
+        orig_nix_offset = fi_width + char_n_w + char_i_w + char_t_w + space_w;
+        target_nix_offset = fi_width;
+        smooth = ease_in_out(progress);
+        current_offset = orig_nix_offset - (orig_nix_offset - target_nix_offset) * smooth;
+        text_sprites[0].SetX(start_x);
+        text_sprites[5].SetX(start_x + char_f_w);
+        x_pos = start_x + current_offset;
+        text_sprites[10].SetX(x_pos); x_pos += char_n_w;
+        text_sprites[11].SetX(x_pos); x_pos += char_i_w;
+        text_sprites[12].SetX(x_pos);
+    }
+    else if (phase_id == 5) {
+        // Keep text where phase 4 left it (no re-centering jump)
+        text_sprites[0].SetX(start_x);
+        text_sprites[5].SetX(start_x + char_f_w);
+        x_pos = start_x + char_f_w + char_i_w;
+        text_sprites[10].SetX(x_pos); x_pos += char_n_w;
+        text_sprites[11].SetX(x_pos); x_pos += char_i_w;
+        text_sprites[12].SetX(x_pos);
+    }
+}
+
+// ===== BOOT PROGRESS: track real wall-clock time =====
+fun boot_progress_callback(duration, progress) {
+    real_time = duration;
+}
+
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+// ===== ANIMATION REFRESH CALLBACK =====
+fun refresh_callback() {
+    // Logo morphing
+    if (real_time >= logo_morph_start && real_time <= logo_morph_start + logo_morph_duration) {
+        progress = (real_time - logo_morph_start) / logo_morph_duration;
+        smooth_progress = ease_in_out(progress);
+        nix_logo.SetOpacity(1.0 - smooth_progress);
+        finix_logo.SetOpacity(smooth_progress);
+    }
+    else if (real_time > logo_morph_start + logo_morph_duration) {
+        nix_logo.SetOpacity(0.0);
+        finix_logo.SetOpacity(1.0);
+    }
+
+    // Text animation
+    if (real_time >= text_appear_time && real_time < text_transform_start) {
+        if (phase == 0) {
+            update_text_positions(0, 0);
+            phase = 1;
+        }
+    }
+    else if (real_time >= text_transform_start) {
+        elapsed = real_time - text_transform_start;
+        if (elapsed < 0.5) {
+            update_text_positions(1, clamp01(elapsed / 0.5));
+        }
+        else if (elapsed < 1.0) {
+            update_text_positions(2, clamp01((elapsed - 0.5) / 0.5));
+        }
+        else if (elapsed < 1.5) {
+            update_text_positions(3, clamp01((elapsed - 1.0) / 0.5));
+        }
+        else if (elapsed < 2.0) {
+            update_text_positions(4, clamp01((elapsed - 1.5) / 0.5));
+        }
+        else {
+            if (phase < 5) {
+                update_text_positions(5, 0);
+                phase = 5;
+            }
+        }
+    }
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+// ===== PASSWORD DIALOG =====
+fun dialog_setup() {
+    local.box;
+    local.lock;
+    local.entry;
+
+    box.image = Image("box.png");
+    lock.image = Image("lock.png");
+    entry.image = Image("entry.png");
+
+    box.sprite = Sprite(box.image);
+    box.x = screen_center_x - box.image.GetWidth() / 2;
+    box.y = screen_height * 7 / 10;
+    box.z = 10000;
+    box.sprite.SetPosition(box.x, box.y, box.z);
+
+    lock.sprite = Sprite(lock.image);
+    lock.x = box.x + box.image.GetWidth() / 2 - (lock.image.GetWidth() + entry.image.GetWidth()) / 2;
+    lock.y = box.y + box.image.GetHeight() / 2 - lock.image.GetHeight() / 2;
+    lock.z = box.z + 1;
+    lock.sprite.SetPosition(lock.x, lock.y, lock.z);
+
+    entry.sprite = Sprite(entry.image);
+    entry.x = lock.x + lock.image.GetWidth();
+    entry.y = box.y + box.image.GetHeight() / 2 - entry.image.GetHeight() / 2;
+    entry.z = box.z + 1;
+    entry.sprite.SetPosition(entry.x, entry.y, entry.z);
+
+    global.dialog.box = box;
+    global.dialog.lock = lock;
+    global.dialog.entry = entry;
+    global.dialog.bullet_image = Image("bullet.png");
+}
+
+fun display_normal_callback() {
+    global.status = "normal";
+    if (global.dialog)
+        dialog_opacity(0);
+}
+
+fun display_password_callback(prompt, bullets) {
+    global.status = "password";
+    if (!global.dialog)
+        dialog_setup();
+    else
+        dialog_opacity(1);
+
+    for (index = 0; dialog.bullet[index]; index++) {
+        dialog.bullet[index].sprite.SetOpacity(0);
+    }
+
+    for (index = 0; dialog.bullet[index] || index < bullets; index++) {
+        if (!dialog.bullet[index]) {
+            dialog.bullet[index].sprite = Sprite(dialog.bullet_image);
+            dialog.bullet[index].x = dialog.entry.x + index * dialog.bullet_image.GetWidth();
+            dialog.bullet[index].y = dialog.entry.y + dialog.entry.image.GetHeight() / 2 - dialog.bullet_image.GetHeight() / 2;
+            dialog.bullet[index].z = dialog.entry.z + 1;
+            dialog.bullet[index].sprite.SetPosition(dialog.bullet[index].x, dialog.bullet[index].y, dialog.bullet[index].z);
+        }
+        if (index < bullets)
+            dialog.bullet[index].sprite.SetOpacity(1);
+    }
+}
+
+fun dialog_opacity(opacity) {
+    dialog.box.sprite.SetOpacity(opacity);
+    dialog.lock.sprite.SetOpacity(opacity);
+    dialog.entry.sprite.SetOpacity(opacity);
+    for (index = 0; dialog.bullet[index]; index++) {
+        dialog.bullet[index].sprite.SetOpacity(opacity);
+    }
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+// ===== MESSAGE HANDLER =====
+message_sprite = Sprite();
+
+fun message_callback(text) {
+    my_image = Image.Text(text, 1, 1, 1);
+    message_sprite.SetImage(my_image);
+    message_sprite.SetPosition(screen_width / 2 - my_image.GetWidth() / 2, screen_height - 30, 10000);
+}
+
+Plymouth.SetMessageFunction(message_callback);

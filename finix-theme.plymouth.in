@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Finix Theme
+Description=Finix Linux boot splash with logo morphing and text animation
+ModuleName=script
+
+[script]
+ImageDir=@themedir@/images
+ScriptFile=@themedir@/finix-theme.script
