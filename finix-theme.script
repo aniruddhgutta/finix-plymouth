@@ -36,6 +36,20 @@ fun refresh() {
 Plymouth.SetBootProgressFunction(progress);
 Plymouth.SetRefreshFunction(refresh);
 
+// status messages
+msg = Sprite();
+seen = [];
+
+fun message(text) {
+    if (seen[text]) return;
+    seen[text] = 1;
+    img = Image.Text(text, 0.7, 0.7, 0.7, 1, "Sans " + Math.Int(h / 90));
+    msg.SetImage(img);
+    msg.SetPosition((w - img.GetWidth()) / 2, by + size / 2, 1);
+}
+
+Plymouth.SetMessageFunction(message);
+
 // password prompt: a row of squares, no text
 dot = bar.Scale(size / 8, size / 8);
 step = size / 4;
