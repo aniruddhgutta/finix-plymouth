@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Finix Theme
-Description=Finix Linux boot splash with logo morphing and text animation
+Description=macOS inspired finix boot splash
 ModuleName=script
 
 [script]

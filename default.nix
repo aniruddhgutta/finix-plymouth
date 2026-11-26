@@ -19,11 +19,4 @@ stdenv.mkDerivation {
   installPhase = ''
     make install PREFIX=$out/share DESTDIR=
   '';
-
-  meta = {
-    description = "Finix Plymouth boot theme";
-    license = lib.licenses.mit;
-    maintainers = with lib.maintainers; [ aanderse ];
-    platforms = lib.platforms.linux;
-  };
 }
